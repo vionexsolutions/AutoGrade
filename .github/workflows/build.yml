@@ -1,0 +1,45 @@
+name: Build AutoGrade 1.0 RC1
+on:
+  push:
+    paths:
+      - 'AutoGrade_1.0_RC_Cloud_Source.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulated-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: unzip -q AutoGrade_1.0_RC_Cloud_Source.zip -d source
+      - name: Test automatic controller and native UI with mock game
+        working-directory: source
+        run: |
+          set -eu
+          g++ -std=c++20 -O2 src/autonomous_test.cpp -o /tmp/ag_auto_test
+          /tmp/ag_auto_test
+          I=third_party/imgui-1.92.9-docking
+          g++ -std=c++20 -O0 -I sdk -I "$I" '-DIMGUI_USER_CONFIG="imconfig_game.h"' src/native_auto_test.cpp "$I"/imgui.cpp "$I"/imgui_draw.cpp "$I"/imgui_tables.cpp "$I"/imgui_widgets.cpp -o /tmp/ag_native_test
+          /tmp/ag_native_test
+  windows-build:
+    needs: simulated-tests
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        shell: pwsh
+        run: Expand-Archive -LiteralPath AutoGrade_1.0_RC_Cloud_Source.zip -DestinationPath source
+      - name: Compile Windows x64 DLL
+        shell: cmd
+        working-directory: source
+        run: call Build-Cloud.cmd
+      - name: Upload installable experimental mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoGrade-1.0-RC1-Windows-x64
+          path: source/package/
+          if-no-files-found: error
